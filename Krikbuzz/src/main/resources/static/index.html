@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Krikbuzz - Live Cricket</title>
+    <link rel="icon" href="data:,">
+    <style>
+        :root{--bg:#0f1420;--card:#171e2e;--text:#e8ecf5;--muted:#a3aec6;--accent:#4f9dff;--good:#35c27a;--bad:#ff6b79;--warn:#f5b942;--border:#2a3550}
+        @media (prefers-color-scheme:light){:root{--bg:#f4f6fb;--card:#fff;--text:#141a2a;--muted:#55607a;--accent:#1259c3;--good:#12714a;--bad:#b3202f;--warn:#7a4d00;--border:#d3d9e8}}
+        *{box-sizing:border-box}
+        [hidden]{display:none!important}
+        body{margin:0;font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+        header{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;padding:.75rem 1rem;border-bottom:1px solid var(--border);background:var(--card)}
+        header h1{margin:0;font-size:1.25rem;margin-right:auto}
+        main{max-width:1100px;margin:0 auto;padding:1rem}
+        .grid{display:grid;gap:1rem;grid-template-columns:1fr}
+        @media(min-width:900px){.grid{grid-template-columns:1fr 1fr}.wide{grid-column:1/-1}}
+        .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1rem;min-width:0}
+        .card h2{margin:0 0 .75rem;font-size:1.05rem}
+        .pill{padding:.2rem .7rem;border-radius:99px;font-size:.85rem;border:1px solid var(--border);color:var(--muted)}
+        .pill.live{color:var(--good);border-color:var(--good)}
+        .pill.down{color:var(--warn);border-color:var(--warn)}
+        button,input{font:inherit;color:inherit}
+        button{min-height:44px;padding:.5rem 1rem;border-radius:8px;border:1px solid var(--border);background:var(--bg);cursor:pointer}
+        button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+        button:disabled{opacity:.55;cursor:not-allowed}
+        button.link{border:0;background:none;color:var(--accent);text-decoration:underline;min-height:44px}
+        input{width:100%;min-height:44px;padding:.5rem .7rem;border-radius:8px;border:1px solid var(--border);background:var(--bg)}
+        label{display:block;margin:.6rem 0 .2rem;font-size:.9rem;color:var(--muted)}
+        :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+        .err{color:var(--bad);min-height:1.2em;margin:.5rem 0 0}
+        .muted{color:var(--muted)}
+        .row{display:flex;gap:.5rem}
+        .row input{flex:1}
+        .score{display:flex;flex-wrap:wrap;gap:1.5rem;align-items:baseline}
+        .score .big{font-size:2.6rem;font-weight:700;line-height:1}
+        .score .stat{display:flex;flex-direction:column}
+        .score .stat span:first-child{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+        ol,ul{list-style:none;margin:0;padding:0}
+        #feed{max-height:420px;overflow:auto}
+        .ball{display:flex;gap:.75rem;padding:.6rem 0;border-bottom:1px solid var(--border)}
+        .badge{flex:none;width:2.6rem;height:2.6rem;border-radius:50%;display:grid;place-items:center;font-weight:700;border:2px solid var(--border)}
+        .badge.w{background:var(--bad);border-color:var(--bad);color:#fff}
+        .badge.b{background:var(--good);border-color:var(--good);color:#fff}
+        .badge.x{border-color:var(--warn);color:var(--warn)}
+        .ball .head{font-size:.85rem;color:var(--muted)}
+        .preds{display:flex;gap:.5rem;flex-wrap:wrap}
+        .preds button{flex:1;min-width:5rem}
+        #lb li{display:flex;justify-content:space-between;padding:.45rem .5rem;border-radius:6px}
+        #lb li.me{background:rgba(79,157,255,.18);font-weight:600}
+        #chatLog{max-height:260px;overflow:auto;margin-bottom:.75rem}
+        #chatLog li{padding:.25rem 0;overflow-wrap:anywhere}
+        .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    </style>
+</head>
+<body>
+<header>
+    <h1>Krikbuzz</h1>
+    <span id="conn" class="pill" role="status">Offline</span>
+    <span id="who" class="muted"></span>
+    <button id="logout" hidden>Log out</button>
+</header>
+<div id="sr" class="sr-only" aria-live="polite"></div>
+<noscript><p style="padding:1rem">This app needs JavaScript.</p></noscript>
+
+<main id="auth" style="max-width:420px">
+    <section class="card" aria-labelledby="authTitle">
+        <h2 id="authTitle">Log in</h2>
+        <form id="authForm">
+            <div id="nameRow" hidden><label for="name">Name</label><input id="name" autocomplete="name"></div>
+            <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+            <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required>
+            <p id="authErr" class="err" role="alert"></p>
+            <button id="authBtn" class="primary" type="submit" style="width:100%">Log in</button>
+        </form>
+        <button id="toggleMode" class="link" type="button">New here? Sign up</button>
+    </section>
+</main>
+
+<main id="app" hidden>
+    <div class="grid">
+        <section class="card wide" aria-labelledby="hScore">
+            <h2 id="hScore">Scoreboard</h2>
+            <p id="scoreLoad" class="muted">Loading scoreboard...</p>
+            <p id="scoreErr" class="err" hidden>Could not load the scoreboard. It will retry on the next ball.</p>
+            <div id="scoreBody" class="score" hidden>
+                <div class="stat"><span id="inn">Innings 1</span><span class="big" id="runs">0/0</span></div>
+                <div class="stat"><span>Overs</span><strong id="overs">0.0</strong></div>
+                <div class="stat"><span>Run rate</span><strong id="rr">0.00</strong></div>
+            </div>
+        </section>
+
+        <section class="card" aria-labelledby="hFeed">
+            <h2 id="hFeed">Ball by ball</h2>
+            <p id="feedLoad" class="muted">Loading feed...</p>
+            <p id="feedErr" class="err" hidden>Could not load the feed. <button id="feedRetry" class="link" type="button">Retry</button></p>
+            <p id="feedEmpty" class="muted" hidden>No balls yet. The next delivery appears here.</p>
+            <ol id="feed" tabindex="0" aria-label="Recent deliveries, newest first"></ol>
+        </section>
+
+        <section class="card" aria-labelledby="hPred">
+            <h2 id="hPred">Predict the next over</h2>
+            <p>Runs in <strong id="predTarget">...</strong>:</p>
+            <div id="predBtns" class="preds" role="group" aria-label="Choose a runs bucket">
+                <button type="button" data-bucket="0-5">0-5</button>
+                <button type="button" data-bucket="6-10">6-10</button>
+                <button type="button" data-bucket="11+">11+</button>
+            </div>
+            <p id="predMsg" class="muted" role="status"></p>
+            <h2 style="margin-top:1.25rem">Leaderboard</h2>
+            <p id="lbEmpty" class="muted" hidden>No scored predictions yet.</p>
+            <p id="lbErr" class="err" hidden>Could not load the leaderboard.</p>
+            <ol id="lb" aria-label="Top fans by points"></ol>
+        </section>
+
+        <section class="card" aria-labelledby="hChat">
+            <h2 id="hChat">Fan chat</h2>
+            <p id="chatEmpty" class="muted">No messages yet. Say hello.</p>
+            <ul id="chatLog" role="log" aria-live="polite" aria-label="Chat messages" tabindex="0"></ul>
+            <form id="chatForm">
+                <label for="chatText">Message</label>
+                <div class="row">
+                    <input id="chatText" maxlength="500" autocomplete="off" required>
+                    <button id="chatSend" class="primary" type="submit">Send</button>
+                </div>
+                <p id="chatMsg" class="err" role="alert"></p>
+            </form>
+        </section>
+
+        <section class="card" aria-labelledby="hAsk">
+            <h2 id="hAsk">Ask the match</h2>
+            <form id="askForm">
+                <label for="askText">Your question</label>
+                <div class="row">
+                    <input id="askText" maxlength="300" placeholder="Who is the top scorer?" autocomplete="off" required>
+                    <button id="askBtn" class="primary" type="submit">Ask</button>
+                </div>
+            </form>
+            <p id="askOut" class="muted" role="status" aria-live="polite"></p>
+        </section>
+    </div>
+</main>
+
+<script>
+    (() => {
+      const MATCH = 'demo';
+      const $ = id => document.getElementById(id);
+      const ls = {
+        get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+        set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+        del: k => { try { localStorage.removeItem(k); } catch {} }
+      };
+      const FRIENDLY = {400:'That request was not valid.',401:'Please log in again.',403:'You are not allowed to do that.',
+        404:'Not found.',409:'That already exists.',422:'Blocked by moderation.',429:'Too many requests. Slow down.'};
+
+      let token = ls.get('kb_token');
+      let user = null;
+      try { user = JSON.parse(ls.get('kb_user') || 'null'); } catch {}
+      let isSignup = false, ws = null, retry = 0, lastSeq = 0, lastOverKey = null;
+      let nextOver = null, curInnings = 1, lbTimer = null, scoreTimer = null;
+      const seenBalls = new Set(), seenChat = new Set();
+
+      function announce(text) { const s = $('sr'); s.textContent = ''; setTimeout(() => { s.textContent = text; }, 50); }
+
+      async function api(path, opts = {}) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers.Authorization = 'Bearer ' + token;
+        let res;
+        try { res = await fetch(path, { ...opts, headers }); }
+        catch { const e = new Error('Cannot reach the server.'); e.status = 0; throw e; }
+        const text = await res.text();
+        let data = null;
+        if (text) { try { data = JSON.parse(text); } catch {} }
+        if (!res.ok) {
+          if (res.status === 401 && !path.startsWith('/api/auth/')) logout();
+          const msg = data && data.message && data.message !== 'No message available'
+            ? data.message : (FRIENDLY[res.status] || 'Something went wrong.');
+          const e = new Error(msg); e.status = res.status; throw e;
+        }
+        return data;
+      }
+
+      /* ---------- auth ---------- */
+      function render() {
+        const on = !!token;
+        $('auth').hidden = on; $('app').hidden = !on; $('logout').hidden = !on;
+        $('who').textContent = on && user ? user.name + (user.role === 'admin' ? ' (admin)' : '') : '';
+        if (!on) setConn('off');
+      }
+      function setMode(signup) {
+        isSignup = signup;
+        $('nameRow').hidden = !signup; $('name').required = signup;
+        $('password').autocomplete = signup ? 'new-password' : 'current-password';
+        $('authTitle').textContent = signup ? 'Create account' : 'Log in';
+        $('authBtn').textContent = signup ? 'Sign up' : 'Log in';
+        $('toggleMode').textContent = signup ? 'Have an account? Log in' : 'New here? Sign up';
+        $('authErr').textContent = '';
+      }
+      $('toggleMode').addEventListener('click', () => setMode(!isSignup));
+      $('authForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        $('authErr').textContent = '';
+        const body = { email: $('email').value.trim(), password: $('password').value };
+        if (isSignup) body.name = $('name').value.trim();
+        $('authBtn').disabled = true;
+        try {
+          const r = await api(isSignup ? '/api/auth/signup' : '/api/auth/login', { method: 'POST', body: JSON.stringify(body) });
+          token = r.token; user = r.user;
+          ls.set('kb_token', token); ls.set('kb_user', JSON.stringify(user));
+          $('password').value = '';
+          start();
+        } catch (err) {
+          $('authErr').textContent = err.status === 401 ? 'Wrong email or password.'
+            : err.status === 409 ? 'That email is already registered.' : err.message;
+        } finally { $('authBtn').disabled = false; }
+      });
+      function logout() {
+        token = null; user = null; ls.del('kb_token'); ls.del('kb_user');
+        clearInterval(lbTimer);
+        if (ws) { const w = ws; ws = null; w.close(); }
+        render();
+      }
+      $('logout').addEventListener('click', logout);
+
+      /* ---------- connection ---------- */
+      function setConn(state) {
+        const el = $('conn');
+        el.className = 'pill' + (state === 'live' ? ' live' : state === 'down' ? ' down' : '');
+        el.textContent = state === 'live' ? 'Live' : state === 'down' ? 'Reconnecting...' : state === 'wait' ? 'Connecting...' : 'Offline';
+      }
+      function connect() {
+        if (!token || (ws && ws.readyState <= 1)) return;
+        setConn('wait');
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const sock = new WebSocket(`${proto}//${location.host}/ws?matchId=${MATCH}&since=${lastSeq}`);
+        ws = sock;
+        sock.onopen = () => { retry = 0; setConn('live'); };
+        sock.onmessage = e => {
+          let m; try { m = JSON.parse(e.data); } catch { return; }
+          if (m.type === 'ball') onBall(m);
+          else if (m.type === 'commentary') setCommentary(m.ballSeq, m.commentary);
+          else if (m.type === 'chat') addChat(m);
+        };
+        sock.onerror = () => sock.close();
+        sock.onclose = () => {
+          if (ws !== sock) return;
+          ws = null;
+          if (!token) return;
+          setConn('down');
+          setTimeout(connect, Math.min(1000 * 2 ** retry++, 10000));
+        };
+      }
+
+      /* ---------- feed and scoreboard ---------- */
+      function badge(b) {
+        if (b.wicket) return { text: 'W', cls: 'w', label: 'Wicket' };
+        const total = b.runsOffBat + b.extraRuns;
+        const tag = { WIDE: 'Wd', NOBALL: 'Nb', BYE: 'B', LEGBYE: 'Lb' }[b.extraType];
+        if (tag) return { text: tag + (total > 1 ? total : ''), cls: 'x', label: `${b.extraType.toLowerCase()}, ${total} run${total === 1 ? '' : 's'}` };
+        return { text: String(total), cls: b.runsOffBat >= 4 ? 'b' : '', label: `${total} run${total === 1 ? '' : 's'}` };
+      }
+      function addBall(b) {
+        if (seenBalls.has(b.seq)) return false;
+        seenBalls.add(b.seq);
+        const bd = badge(b);
+        const li = document.createElement('li');
+        li.className = 'ball'; li.dataset.seq = b.seq;
+        const bg = document.createElement('span');
+        bg.className = 'badge ' + bd.cls; bg.textContent = bd.text; bg.setAttribute('aria-label', bd.label);
+        const body = document.createElement('div');
+        const head = document.createElement('div'); head.className = 'head';
+        head.textContent = `Over ${b.overNo + 1}.${b.ballInOver + 1} · ${b.bowler} to ${b.batter}`;
+        const c = document.createElement('div'); c.className = 'comm'; c.textContent = b.commentary || '';
+        body.append(head, c); li.append(bg, body);
+        const feed = $('feed');
+        feed.prepend(li);
+        while (feed.children.length > 60) feed.lastElementChild.remove();
+        $('feedEmpty').hidden = true;
+        return true;
+      }
+      function setCommentary(seq, text) {
+        const li = $('feed').querySelector(`[data-seq="${seq}"] .comm`);
+        if (li) li.textContent = text;
+      }
+      function onBall(b) {
+        const isNew = addBall(b);
+        lastSeq = Math.max(lastSeq, b.seq);
+        curInnings = b.innings;
+        if (!isNew) return;
+        if (b.wicket) announce(`Wicket. ${b.bowler} gets ${b.batter}.`);
+        else if (b.runsOffBat >= 4) announce(`${b.batter} hits ${b.runsOffBat}.`);
+        clearTimeout(scoreTimer); scoreTimer = setTimeout(refreshScore, 250);
+        const key = `${b.cycle}:${b.innings}:${b.overNo}`;
+        if (lastOverKey !== key) { refreshNext(); refreshLeaderboard(); }
+        lastOverKey = key;
+      }
+      async function refreshScore() {
+        try {
+          const s = await api(`/api/matches/${MATCH}/scoreboard`);
+          $('runs').textContent = `${s.runs}/${s.wickets}`;
+          $('overs').textContent = s.overs;
+          $('rr').textContent = Number(s.runRate).toFixed(2);
+          $('inn').textContent = `Innings ${curInnings}`;
+          $('scoreLoad').hidden = true; $('scoreErr').hidden = true; $('scoreBody').hidden = false;
+        } catch (e) {
+          if (e.status === 401) return;
+          $('scoreLoad').hidden = true; $('scoreErr').hidden = false;
+        }
+      }
+      async function loadInitial() {
+        $('feedLoad').hidden = false; $('feedErr').hidden = true;
+        try {
+          const r = await api(`/api/matches/${MATCH}/balls?last=30`);
+          r.balls.forEach(b => addBall(b));
+          if (r.balls.length) {
+            const l = r.balls[r.balls.length - 1];
+            lastSeq = l.seq; curInnings = l.innings; lastOverKey = `${l.cycle}:${l.innings}:${l.overNo}`;
+          }
+          $('feedEmpty').hidden = r.balls.length > 0;
+        } catch (e) { if (e.status !== 401) $('feedErr').hidden = false; }
+        finally { $('feedLoad').hidden = true; }
+        refreshScore();
+      }
+      $('feedRetry').addEventListener('click', () => start());
+
+      /* ---------- predictions and leaderboard ---------- */
+      function setPredButtons(on) { document.querySelectorAll('#predBtns button').forEach(b => { b.disabled = !on; }); }
+      async function refreshNext() {
+        try {
+          const n = await api(`/api/matches/${MATCH}/predictions/next`);
+          const key = `${n.cycle}:${n.innings}:${n.over}`;
+          if (!nextOver || nextOver.key !== key) $('predMsg').textContent = '';
+          nextOver = { ...n, key };
+          $('predTarget').textContent = `innings ${n.innings}, over ${n.over + 1}`;
+          setPredButtons(true);
+        } catch { $('predTarget').textContent = 'unavailable'; setPredButtons(false); }
+      }
+      document.querySelectorAll('#predBtns button').forEach(btn => btn.addEventListener('click', async () => {
+        if (!nextOver) return;
+        setPredButtons(false);
+        try {
+          await api(`/api/matches/${MATCH}/predictions`, { method: 'POST',
+            body: JSON.stringify({ innings: nextOver.innings, over: nextOver.over, bucket: btn.dataset.bucket }) });
+          $('predMsg').textContent = `Locked in ${btn.dataset.bucket} for over ${nextOver.over + 1}. Good luck!`;
+          announce('Prediction saved.');
+        } catch (e) {
+          $('predMsg').textContent = e.status === 409 ? 'You already predicted this over.' : e.message;
+          refreshNext();
+        } finally { setPredButtons(true); }
+      }));
+      async function refreshLeaderboard() {
+        try {
+          const rows = await api(`/api/matches/${MATCH}/leaderboard`);
+          const ol = $('lb'); ol.replaceChildren();
+          rows.slice(0, 10).forEach(r => {
+            const li = document.createElement('li');
+            if (user && r.userId === user.id) li.className = 'me';
+            const n = document.createElement('span'); n.textContent = `${r.rank}. ${r.name}`;
+            const p = document.createElement('strong'); p.textContent = `${r.points} pts`;
+            li.append(n, p); ol.append(li);
+          });
+          $('lbEmpty').hidden = rows.length > 0; $('lbErr').hidden = true;
+        } catch (e) { if (e.status !== 401) $('lbErr').hidden = false; }
+      }
+
+      /* ---------- chat ---------- */
+      function addChat(m) {
+        if (seenChat.has(m.id)) return;
+        seenChat.add(m.id);
+        const li = document.createElement('li');
+        const who = document.createElement('strong'); who.textContent = m.name + ': ';
+        const t = document.createElement('span'); t.textContent = m.text;
+        li.append(who, t);
+        const log = $('chatLog');
+        const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+        log.append(li);
+        while (log.children.length > 100) log.firstElementChild.remove();
+        if (atBottom) log.scrollTop = log.scrollHeight;
+        $('chatEmpty').hidden = true;
+      }
+      async function loadChat() {
+        try { const list = await api(`/api/matches/${MATCH}/chat`); list.forEach(addChat); }
+        catch (e) { if (e.status !== 401) $('chatMsg').textContent = 'Could not load earlier messages.'; }
+      }
+      $('chatForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const input = $('chatText'), text = input.value.trim();
+        if (!text) return;
+        $('chatMsg').textContent = ''; $('chatSend').disabled = true;
+        try {
+          const m = await api(`/api/matches/${MATCH}/chat`, { method: 'POST', body: JSON.stringify({ text }) });
+          input.value = ''; addChat(m);
+        } catch (err) {
+          $('chatMsg').textContent = err.status === 429 ? 'Slow down: 5 messages per 10 seconds.'
+            : err.status === 422 ? 'Message blocked by moderation.' : err.message;
+        } finally { $('chatSend').disabled = false; input.focus(); }
+      });
+
+      /* ---------- ask the match ---------- */
+      $('askForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const q = $('askText').value.trim();
+        if (!q) return;
+        const out = $('askOut');
+        out.textContent = 'Thinking...'; $('askBtn').disabled = true;
+        try {
+          const r = await api(`/api/matches/${MATCH}/ask`, { method: 'POST', body: JSON.stringify({ question: q }) });
+          out.textContent = r.answer;
+        } catch (err) { out.textContent = err.message; }
+        finally { $('askBtn').disabled = false; }
+      });
+
+      /* ---------- start ---------- */
+      async function start() {
+        render();
+        $('feed').replaceChildren(); seenBalls.clear();
+        await loadInitial();
+        connect();
+        loadChat(); refreshNext(); refreshLeaderboard();
+        clearInterval(lbTimer); lbTimer = setInterval(refreshLeaderboard, 10000);
+      }
+      setMode(false); render();
+      if (token) start();
+    })();
+</script>
+</body>
+</html>
