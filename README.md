@@ -55,8 +55,8 @@ LLM API Key (configured via environment variables)
 
 1. Clone the repository
 Bash
-git clone [https://github.com/](https://github.com/)<your-username>/<your-repo-name>.git
-cd https://github.com/AdityaAdarsh25/krikbuzzapp
+git clone [https://github.com/AdityaAdarsh25/krikbuzzapp.git](https://github.com/AdityaAdarsh25/krikbuzzapp.git)
+cd krikbuzzapp
 2. Configure Environment Variables
 Set the required environment variables in your shell, IDE (IntelliJ IDEA), or a .env file:
 
